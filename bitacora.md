@@ -630,3 +630,97 @@ La optimización **compra tiempo con memoria**:
 **Por qué vale la pena:** la memoria extra crece de forma lineal y, con 100.000 ventas, son decenas de miles de entradas pequeñas (unos pocos MB). El tiempo pasa de horas a milisegundos. A diferencia de `totalCiudadCadena` (MR7), donde la memoria O(n) eran arreglos intermedios desechables que no compraban nada, aquí la memoria es justo lo que elimina el trabajo repetido.
 
 **Riesgo a vigilar:** con un servidor de memoria limitada y un historial de millones de clientes distintos, el Set o el Map crecen con ellos. Si eso llegara a ser un problema, se podría procesar por lotes o mantener el conteo de forma incremental en lugar de recalcularlo en cada reporte.
+
+## MiniReto 10: combos de regalo y frecuencias
+
+Para la campaña de fin de año se resolvieron tres problemas con estructuras clave–valor (`Map`): el combo para una tarjeta regalo (búsqueda del complemento), el producto estrella de cada ciudad y el primer cliente que compró una sola vez (conteo de frecuencias).
+
+### Catálogo
+
+`src/catalogo.js` exporta un arreglo de 8 objetos `{ producto, precio }`, en el orden de la tabla del equipo comercial. Se usa el campo `producto`, igual que en las ventas.
+
+### 1. `comboRegalo(catalogo, valor)`
+
+**Entender.** Entrada: el catálogo y el valor de la tarjeta. Salida: dos productos **distintos** cuyos precios sumen exactamente `valor`, o `null` si no existe combinación. Si hay varias, se devuelve la primera que se encuentra.
+
+**Fuerza bruta (`comboRegaloFuerzaBruta`, en `src/combos.js`).** Prueba todos los pares `(i, j)` con `i < j`: n(n−1)/2 sumas (28 con 8 productos). **Tiempo O(n²), espacio O(1).**
+
+**Optimización (`comboRegalo`).** Para cada producto, el precio que le falta es `complemento = valor − precio`. Si ese complemento ya apareció, el combo está listo. Un `Map` precio → producto guarda los precios ya vistos, así que preguntar es O(1) (`has`/`get`), y el catálogo se recorre **una sola vez**.
+
+- Se pregunta **antes** de guardar el producto actual: así un producto nunca se combina consigo mismo. Con 52.000 = 26.000 + 26.000 devuelve `null`, porque solo hay un Origen Nariño 250 g.
+- Si dos productos distintos tienen el mismo precio, el Map guarda el primero, y el segundo lo encuentra como complemento (por ejemplo, 30.000 + 30.000 = 60.000 con los productos A y B).
+
+**Traza de la versión optimizada para 87.000:**
+
+| Paso | Producto | Precio | Complemento (87.000 − precio) | ¿Está en `vistos`? | Acción | `vistos` después |
+|---:|---|---:|---:|:---:|---|---|
+| 1 | Origen Nariño 250 g | 26.000 | 61.000 | No | guardar 26.000 | {26.000} |
+| 2 | Origen Huila 500 g | 42.000 | 45.000 | No | guardar 42.000 | {26.000, 42.000} |
+| 3 | Origen Sierra 500 g | 45.000 | 42.000 | **Sí** | **devolver** | — |
+
+Resultado: `[Origen Huila 500 g, Origen Sierra 500 g]` (42.000 + 45.000 = 87.000). Bastaron 3 de los 8 productos; en el peor caso se recorren los 8, una sola vez.
+
+**Pruebas (todas OK en `verificar.js`):**
+
+| Valor | Resultado | Comentario |
+|---:|---|---|
+| 87.000 | Origen Huila 500 g + Origen Sierra 500 g | La única combinación. |
+| 61.000 | Origen Nariño 250 g + Taza de cerámica | 26.000 + 35.000. Se encuentra en el paso 5. |
+| 50.000 | `null` | Ningún par suma 50.000. Se recorre todo el catálogo. |
+| 52.000 | `null` | Solo sería 26.000 + 26.000: el mismo producto, no vale. |
+| catálogo `[]` | `null` | Caso borde: no hay pares. |
+
+Además se comprobó que la fuerza bruta y la versión con Map coinciden (los dos encuentran combo o los dos devuelven `null`) en los 251 valores de 0 a 250.000, cada 1.000. También se comprobó que el combo siempre son dos productos distintos que suman el valor y que no se modifica el catálogo.
+
+### 2. `productoEstrellaPorCiudad(ventas)`
+
+**Idea (conteo de frecuencias).** Un `Map` externo ciudad → `Map` interno producto → apariciones. Se cuenta **cuántas ventas** (registros) tiene cada producto, no las unidades. Las ciudades se agrupan sin importar mayúsculas ni espacios (`"medellín"` = `"Medellín"`) y se muestran con el nombre de su primera aparición, igual que en `totalPorCiudad`. Después, en cada ciudad se busca el producto con más apariciones.
+
+**Regla de desempate:** si dos o más productos empatan en apariciones dentro de una ciudad, gana **el que apareció primero en las ventas de esa ciudad**. Se logra porque el `Map` conserva el orden de inserción y la comparación es estricta (`>`): un producto empatado que llega después no reemplaza al primero.
+
+**Resultado con los datos del Día 1:**
+
+| Ciudad | Producto estrella | Apariciones | Nota |
+|---|---|---:|---|
+| Medellín | Origen Huila 500 g | 2 | Incluye la venta 5 con `"medellín"` en minúscula (Sierra, 1). |
+| Bogotá | Origen Nariño 250 g | 3 | |
+| Cali | Prensa francesa | 1 | **Empate** a 1 con Huila 500 g y Sierra 500 g: gana Prensa por aparecer primero (venta 3). |
+| Pereira | Origen Huila 500 g | 1 | |
+
+Caso borde: con `[]` devuelve `{}`. Cada ciudad presente en las ventas recibe exactamente un producto.
+
+### 3. `primerClienteUnico(ventas)`
+
+**Idea.** Dos recorridos y un `Map`:
+
+1. Primer recorrido: contar las compras de cada cliente. Se reutiliza `comprasPorCliente` (MR9), que devuelve el Map cliente → número de ventas.
+2. Segundo recorrido, **en el orden de las ventas**: devolver el primer cliente cuyo conteo sea 1.
+
+No basta con un solo recorrido, porque al ver a un cliente por primera vez no se sabe si volverá a comprar más adelante.
+
+**Traza con los datos del Día 1.** Conteos: C01 = 3, C02 = 2, C03 = 2, C04 = 1, C05 = 1, C06 = 1, C07 = 1, C08 = 1. Segundo recorrido: venta 1 C01 (3) → no; venta 2 C02 (2) → no; venta 3 C03 (2) → no; venta 4 C01 (3) → no; **venta 5 C04 (1) → devolver `"C04"`**.
+
+Casos borde: con `[]` devuelve `null`, y también devuelve `null` si todos los clientes compraron más de una vez. Una venta con `cantidad: 0` (C06) cuenta como compra, igual que en `clientesRecurrentes`.
+
+### Complejidad de las tres funciones
+
+`n` = productos del catálogo (en `comboRegalo`) o ventas; `c` = ciudades distintas; `p` = productos distintos; `k` = clientes distintos.
+
+| Función | Tiempo | Espacio adicional | Justificación |
+|---|---|---|---|
+| `comboRegaloFuerzaBruta` | O(n²) | O(1) | Dos ciclos anidados: n(n−1)/2 pares. |
+| `comboRegalo` | **O(n)** | O(n) | Un solo recorrido; cada `has`/`get`/`set` del Map es O(1) promedio. En el peor caso (sin combo) el Map guarda los n precios. |
+| `productoEstrellaPorCiudad` | **O(n)** | O(c·p), peor caso O(n) | Un recorrido de las ventas con operaciones O(1) en los Map, y luego otro sobre los pares (ciudad, producto). Hay como mucho n pares, porque cada uno sale de al menos una venta: O(n + c·p) = O(n). Con 4 ciudades y 5 productos, el espacio es constante en la práctica. |
+| `primerClienteUnico` | **O(n)** | O(k), peor caso O(n) | Dos recorridos de n con búsquedas O(1): O(2n) = O(n). El Map tiene una entrada por cliente; si todos son distintos, n entradas. |
+
+Las tres son O(n) en tiempo a cambio de memoria proporcional a las claves distintas: es el mismo intercambio que en MR9.
+
+**Medición de apoyo** (una corrida, con calentamiento):
+
+| n | `productoEstrellaPorCiudad` | `primerClienteUnico` |
+|---:|---:|---:|
+| 10.000 | 8,3 ms | 3,2 ms |
+| 100.000 | 30,2 ms | 33,0 ms |
+| 1.000.000 | 224,4 ms | 695,8 ms |
+
+Las dos quedan muy lejos del crecimiento cuadrático (×100 al multiplicar n por 10). `productoEstrellaPorCiudad` crece entre ×4 y ×7,5 y `primerClienteUnico`, ×10 hasta 100.000. De 100.000 a 1.000.000, `primerClienteUnico` crece unas 21 veces: con 1.000.000 de ventas el Map llega a ~333.000 clientes y el costo de agrandarlo y de la recolección de memoria pesa más. Es una constante mayor, no un cambio de clase, como el ×16,5 observado en MR7.

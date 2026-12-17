@@ -80,3 +80,7 @@ node src/recurrentes.js
 ```
 
 Compara la versión original de `clientesRecurrentes` (O(n²)) con `clientesRecurrentesSet` y `clientesRecurrentesMap` (O(n)). Verifica que las tres devuelven los mismos clientes (ordenados) con los datos del Día 1 y con 5.000 ventas generadas, y mide las tres con 1.000, 10.000 y 100.000 ventas (la original solo hasta 10.000). El método de resolución y la tabla están en [bitacora.md](./bitacora.md).
+
+## Combos de regalo y frecuencias
+
+`src/catalogo.js` guarda el catálogo (8 productos con precio). `src/combos.js` tiene `comboRegalo` (Map de complementos, un solo recorrido) y su versión de fuerza bruta. `src/analitica.js` agrega `productoEstrellaPorCiudad` y `primerClienteUnico`. Las pruebas están en `node src/verificar.js`; las trazas, la regla de desempate y las complejidades, en [bitacora.md](./bitacora.md).

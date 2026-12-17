@@ -221,6 +221,55 @@ function clientesRecurrentesMap(ventas) {
   return recurrentes;
 }
 
+function productoEstrellaPorCiudad(ventas) {
+  const conteos = new Map();
+  const nombres = new Map();
+
+  for (const venta of ventas) {
+    const ciudad = venta.ciudad.trim();
+    const clave = ciudad.toLowerCase();
+
+    if (!conteos.has(clave)) {
+      conteos.set(clave, new Map());
+      nombres.set(clave, ciudad);
+    }
+
+    const productos = conteos.get(clave);
+    productos.set(venta.producto, (productos.get(venta.producto) || 0) + 1);
+  }
+
+  // Desempate: con ">" estricto gana el producto que apareció primero en esa ciudad,
+  // porque el Map conserva el orden de inserción.
+  const resultado = {};
+  for (const [clave, productos] of conteos) {
+    let estrella = null;
+    let maximo = 0;
+
+    for (const [producto, apariciones] of productos) {
+      if (apariciones > maximo) {
+        estrella = producto;
+        maximo = apariciones;
+      }
+    }
+
+    resultado[nombres.get(clave)] = { producto: estrella, apariciones: maximo };
+  }
+
+  return resultado;
+}
+
+function primerClienteUnico(ventas) {
+  const compras = comprasPorCliente(ventas);
+
+  for (const venta of ventas) {
+    if (compras.get(venta.cliente) === 1) {
+      return venta.cliente;
+    }
+  }
+
+  return null;
+}
+
 module.exports = {
   valorVenta,
   totalVendido,
@@ -241,5 +290,7 @@ module.exports = {
   clientesRecurrentes,
   clientesRecurrentesSet,
   comprasPorCliente,
-  clientesRecurrentesMap
+  clientesRecurrentesMap,
+  productoEstrellaPorCiudad,
+  primerClienteUnico
 };

@@ -18,8 +18,12 @@ const {
   clientesRecurrentesSet,
   comprasPorCliente,
   clientesRecurrentesMap,
+  productoEstrellaPorCiudad,
+  primerClienteUnico,
   totalCiudadUnaPasada
 } = require("./analitica");
+const catalogo = require("./catalogo");
+const { comboRegaloFuerzaBruta, comboRegalo } = require("./combos");
 const { totalCiudadCadena } = require("./espacio");
 
 const ventasOriginales = [...ventas];
@@ -199,6 +203,76 @@ mostrarResultado(
     compras.get("C02") === 2 &&
     compras.get("C03") === 2 &&
     compras.get("C04") === 1
+);
+
+const nombresCombo = (combo) => (combo === null ? null : combo.map((item) => item.producto));
+const catalogoOriginal = catalogo.map((item) => ({ ...item }));
+
+mostrarResultado(
+  "comboRegalo 87.000: Origen Huila 500 g + Origen Sierra 500 g",
+  isDeepStrictEqual(nombresCombo(comboRegalo(catalogo, 87000)), ["Origen Huila 500 g", "Origen Sierra 500 g"]) &&
+    isDeepStrictEqual(nombresCombo(comboRegaloFuerzaBruta(catalogo, 87000)), ["Origen Huila 500 g", "Origen Sierra 500 g"])
+);
+
+mostrarResultado(
+  "comboRegalo 61.000: Origen Nariño 250 g + Taza de cerámica",
+  isDeepStrictEqual(nombresCombo(comboRegalo(catalogo, 61000)), ["Origen Nariño 250 g", "Taza de cerámica"]) &&
+    isDeepStrictEqual(nombresCombo(comboRegaloFuerzaBruta(catalogo, 61000)), ["Origen Nariño 250 g", "Taza de cerámica"])
+);
+
+mostrarResultado(
+  "comboRegalo: null sin combinación (50.000), sin repetir producto (52.000) y con catálogo vacío",
+  [50000, 52000].every((valor) =>
+    comboRegalo(catalogo, valor) === null && comboRegaloFuerzaBruta(catalogo, valor) === null
+  ) &&
+    comboRegalo([], 87000) === null &&
+    comboRegaloFuerzaBruta([], 87000) === null &&
+    isDeepStrictEqual(catalogo, catalogoOriginal)
+);
+
+mostrarResultado(
+  "comboRegalo: dos productos distintos con el mismo precio sí forman combo",
+  isDeepStrictEqual(
+    nombresCombo(comboRegalo([{ producto: "A", precio: 30000 }, { producto: "B", precio: 30000 }], 60000)),
+    ["A", "B"]
+  )
+);
+
+mostrarResultado(
+  "comboRegalo: Map y fuerza bruta coinciden para todos los valores de 0 a 250.000 (paso 1.000)",
+  Array.from({ length: 251 }, (_, i) => i * 1000).every((valor) => {
+    const optimizado = comboRegalo(catalogo, valor);
+    const bruto = comboRegaloFuerzaBruta(catalogo, valor);
+    return (optimizado === null) === (bruto === null) &&
+      (optimizado === null ||
+        (optimizado[0] !== optimizado[1] && optimizado[0].precio + optimizado[1].precio === valor));
+  })
+);
+
+mostrarResultado(
+  "productoEstrellaPorCiudad: un producto por ciudad y desempate por primera aparición (Cali)",
+  isDeepStrictEqual(productoEstrellaPorCiudad(ventas), {
+    Medellín: { producto: "Origen Huila 500 g", apariciones: 2 },
+    Bogotá: { producto: "Origen Nariño 250 g", apariciones: 3 },
+    Cali: { producto: "Prensa francesa", apariciones: 1 },
+    Pereira: { producto: "Origen Huila 500 g", apariciones: 1 }
+  })
+);
+
+mostrarResultado(
+  "productoEstrellaPorCiudad: arreglo vacío devuelve {}",
+  isDeepStrictEqual(productoEstrellaPorCiudad([]), {})
+);
+
+mostrarResultado(
+  "primerClienteUnico: C04 con los datos del Día 1",
+  primerClienteUnico(ventas) === "C04"
+);
+
+mostrarResultado(
+  "primerClienteUnico: null con arreglo vacío y cuando todos repiten",
+  primerClienteUnico([]) === null &&
+    primerClienteUnico([ventas[0], ventas[3], ventas[1], ventas[6]]) === null
 );
 
 const ventasDiezMil = generarVentasNo(10000);
