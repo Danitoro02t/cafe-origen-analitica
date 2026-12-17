@@ -23,7 +23,9 @@ const {
   totalCiudadUnaPasada
 } = require("./analitica");
 const catalogo = require("./catalogo");
-const { comboRegaloFuerzaBruta, comboRegalo } = require("./combos");
+const { comboRegaloFuerzaBruta, comboRegalo, parMasCercano } = require("./combos");
+const ventasDiarias = require("./septiembre");
+const { mejorSemanaBruta, mejorSemana } = require("./ventanas");
 const { totalCiudadCadena } = require("./espacio");
 
 const ventasOriginales = [...ventas];
@@ -273,6 +275,74 @@ mostrarResultado(
   "primerClienteUnico: null con arreglo vacío y cuando todos repiten",
   primerClienteUnico([]) === null &&
     primerClienteUnico([ventas[0], ventas[3], ventas[1], ventas[6]]) === null
+);
+
+mostrarResultado(
+  "mejorSemana: septiembre, k = 7 -> inicia el día 24 con 3.670 (igual a fuerza bruta)",
+  isDeepStrictEqual(mejorSemana(ventasDiarias, 7), { total: 3670, inicio: 23, dia: 24 }) &&
+    isDeepStrictEqual(mejorSemanaBruta(ventasDiarias, 7), mejorSemana(ventasDiarias, 7))
+);
+
+const diasAlAzar = Array.from({ length: 100000 }, () => Math.floor(Math.random() * 1000));
+mostrarResultado(
+  "mejorSemana / mejorSemanaBruta: coinciden con 100.000 días al azar (k = 1, 7, 30)",
+  [1, 7, 30].every((k) => isDeepStrictEqual(mejorSemana(diasAlAzar, k), mejorSemanaBruta(diasAlAzar, k)))
+);
+
+mostrarResultado(
+  "mejorSemana: k mayor que los días, k = 0 y arreglo vacío devuelven null; k = n es todo el mes",
+  [[ventasDiarias, 31], [ventasDiarias, 0], [[], 7]].every(([dias, k]) =>
+    mejorSemana(dias, k) === null && mejorSemanaBruta(dias, k) === null
+  ) &&
+    mejorSemana(ventasDiarias, 30).total === ventasDiarias.reduce((a, b) => a + b, 0)
+);
+
+mostrarResultado(
+  "mejorSemana: en un empate gana la primera ventana",
+  isDeepStrictEqual(mejorSemana([5, 1, 5, 1, 5], 2), { total: 6, inicio: 0, dia: 1 }) &&
+    isDeepStrictEqual(mejorSemanaBruta([5, 1, 5, 1, 5], 2), { total: 6, inicio: 0, dia: 1 })
+);
+
+const sumaPar = (par) => par[0].precio + par[1].precio;
+mostrarResultado(
+  "parMasCercano: 100.000 -> Filtros de papel x100 + Origen Huila 1 kg (97.000)",
+  isDeepStrictEqual(nombresCombo(parMasCercano(catalogo, 100000)), ["Filtros de papel x100", "Origen Huila 1 kg"])
+);
+
+mostrarResultado(
+  "parMasCercano: 140.000 -> Origen Sierra 500 g + Prensa francesa (exacto)",
+  isDeepStrictEqual(nombresCombo(parMasCercano(catalogo, 140000)), ["Origen Sierra 500 g", "Prensa francesa"])
+);
+
+mostrarResultado(
+  "parMasCercano: null con 40.000 (el par más barato cuesta 44.000) y con menos de dos productos",
+  parMasCercano(catalogo, 40000) === null &&
+    parMasCercano([], 100000) === null &&
+    parMasCercano([catalogo[0]], 100000) === null &&
+    isDeepStrictEqual(catalogo, catalogoOriginal)
+);
+
+function mejorSumaBruta(lista, presupuesto) {
+  let mejor = null;
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const suma = lista[i].precio + lista[j].precio;
+      if (suma <= presupuesto && (mejor === null || suma > mejor)) {
+        mejor = suma;
+      }
+    }
+  }
+  return mejor;
+}
+mostrarResultado(
+  "parMasCercano: nunca supera el presupuesto y logra la mejor suma (0 a 250.000, paso 1.000)",
+  Array.from({ length: 251 }, (_, i) => i * 1000).every((presupuesto) => {
+    const par = parMasCercano(catalogo, presupuesto);
+    const esperada = mejorSumaBruta(catalogo, presupuesto);
+    return par === null
+      ? esperada === null
+      : par[0] !== par[1] && sumaPar(par) <= presupuesto && sumaPar(par) === esperada;
+  })
 );
 
 const ventasDiezMil = generarVentasNo(10000);

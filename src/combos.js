@@ -31,4 +31,36 @@ function comboRegalo(catalogo, valor) {
   return null;
 }
 
-module.exports = { comboRegaloFuerzaBruta, comboRegalo };
+// Dos punteros sobre los productos ordenados por precio (copia: no modifica la entrada).
+// Devuelve los dos productos cuya suma es la mayor posible sin superar el presupuesto, o null.
+// Ordenar: O(n log n); recorrido con dos punteros: O(n). Total O(n log n). Espacio O(n) por la copia.
+function parMasCercano(precios, presupuesto) {
+  const ordenados = [...precios].sort((a, b) => a.precio - b.precio);
+  let izquierda = 0;
+  let derecha = ordenados.length - 1;
+  let mejor = null;
+  let mejorSuma = -Infinity;
+
+  while (izquierda < derecha) {
+    const suma = ordenados[izquierda].precio + ordenados[derecha].precio;
+
+    if (suma > presupuesto) {
+      // Se pasa: con este "derecha" cualquier otro "izquierda" (más caro) también se pasa.
+      derecha--;
+    } else {
+      if (suma > mejorSuma) {
+        mejorSuma = suma;
+        mejor = [ordenados[izquierda], ordenados[derecha]];
+        if (suma === presupuesto) {
+          break;
+        }
+      }
+      // Cabe: con este "izquierda" no hay pareja mejor que "derecha" (el más caro que queda).
+      izquierda++;
+    }
+  }
+
+  return mejor;
+}
+
+module.exports = { comboRegaloFuerzaBruta, comboRegalo, parMasCercano };

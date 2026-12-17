@@ -84,3 +84,11 @@ Compara la versión original de `clientesRecurrentes` (O(n²)) con `clientesRecu
 ## Combos de regalo y frecuencias
 
 `src/catalogo.js` guarda el catálogo (8 productos con precio). `src/combos.js` tiene `comboRegalo` (Map de complementos, un solo recorrido) y su versión de fuerza bruta. `src/analitica.js` agrega `productoEstrellaPorCiudad` y `primerClienteUnico`. Las pruebas están en `node src/verificar.js`; las trazas, la regla de desempate y las complejidades, en [bitacora.md](./bitacora.md).
+
+## Mejor semana y par más cercano al presupuesto
+
+```sh
+node src/semanas.js
+```
+
+`src/septiembre.js` guarda los totales diarios de septiembre. `src/ventanas.js` tiene `mejorSemana` (ventana deslizante, O(n)) y `mejorSemanaBruta` (O(n·k)); el script verifica que coinciden y compara sus tiempos con 100.000 días al azar. `parMasCercano` (dos punteros sobre los precios ordenados) está en `src/combos.js`. Las pruebas están en `node src/verificar.js`; las trazas y las complejidades, en [bitacora.md](./bitacora.md).
