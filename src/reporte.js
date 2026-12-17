@@ -32,7 +32,7 @@ function mostrarResumenDelDia(fecha) {
   console.log(`  Ticket promedio: ${formatoPesos(ticketPromedio(ventasDelDiaSeleccionado))}`);
 }
 
-console.log("CAFÉ ORIGEN | MOTOR DE ANALÍTICA v0.1");
+console.log("CAFÉ ORIGEN | MOTOR DE ANALÍTICA v0.2");
 
 mostrarSeccion("1. RESUMEN GENERAL");
 console.log(`  Registros de venta: ${ventas.length}`);

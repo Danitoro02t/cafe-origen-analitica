@@ -1,4 +1,4 @@
-# Café Origen: motor de analítica v0.1
+# Café Origen: motor de analítica v0.2
 
 Proyecto de análisis de una muestra de 12 ventas de Café Origen. El motor calcula indicadores, agrupa resultados y presenta un informe legible en la consola con Node.js, sin dependencias externas.
 
@@ -65,3 +65,18 @@ Compara `totalCiudadCadena` (map, filter, map y reduce) con `totalCiudadUnaPasad
 - ¿Cuánto vendió cada ciudad, agrupando variantes de mayúsculas y espacios?
 - ¿Qué tres productos generaron más valor?
 - ¿Cuáles fueron las ventas, unidades y ticket promedio de una fecha determinada?
+## Informe de rendimiento
+
+```sh
+node src/rendimiento.js
+```
+
+Mide la mediana del tiempo de todas las funciones del motor con 10.000 y 100.000 ventas. La clasificación de cada función en tiempo y memoria, la proyección a 1.000.000 de ventas, los riesgos y el plan de optimización están en [RENDIMIENTO.md](./RENDIMIENTO.md).
+
+## Clientes recurrentes optimizados
+
+```sh
+node src/recurrentes.js
+```
+
+Compara la versión original de `clientesRecurrentes` (O(n²)) con `clientesRecurrentesSet` y `clientesRecurrentesMap` (O(n)). Verifica que las tres devuelven los mismos clientes (ordenados) con los datos del Día 1 y con 5.000 ventas generadas, y mide las tres con 1.000, 10.000 y 100.000 ventas (la original solo hasta 10.000). El método de resolución y la tabla están en [bitacora.md](./bitacora.md).

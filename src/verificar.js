@@ -15,6 +15,9 @@ const {
   ticketPromedio,
   ventasDelDia,
   clientesRecurrentes,
+  clientesRecurrentesSet,
+  comprasPorCliente,
+  clientesRecurrentesMap,
   totalCiudadUnaPasada
 } = require("./analitica");
 const { totalCiudadCadena } = require("./espacio");
@@ -161,6 +164,41 @@ mostrarResultado(
   isDeepStrictEqual(clientesRecurrentes([]), []) &&
     isDeepStrictEqual(clientesRecurrentes([ventas[0]]), []) &&
     isDeepStrictEqual(clientesRecurrentes(ventas.slice(0, 3)), [])
+);
+
+const ordenados = (clientes) => [...clientes].sort();
+const mismasTresVersiones = (lista) => {
+  const original = ordenados(clientesRecurrentes(lista));
+  return isDeepStrictEqual(ordenados(clientesRecurrentesSet(lista)), original) &&
+    isDeepStrictEqual(ordenados(clientesRecurrentesMap(lista)), original);
+};
+
+mostrarResultado(
+  "clientesRecurrentes / Set / Map: mismos clientes con los datos del Día 1",
+  mismasTresVersiones(ventas) &&
+    isDeepStrictEqual(ordenados(clientesRecurrentesSet(ventas)), ["C01", "C02", "C03"])
+);
+
+mostrarResultado(
+  "clientesRecurrentes / Set / Map: mismos clientes con 5.000 ventas generadas",
+  mismasTresVersiones(generarVentasNo(5000))
+);
+
+mostrarResultado(
+  "Set / Map: casos borde (vacío, un registro, sin repetidos, todos iguales)",
+  [[], [ventas[0]], ventas.slice(0, 3), [ventas[0], ventas[3], ventas[10]]]
+    .every(mismasTresVersiones) &&
+    isDeepStrictEqual(clientesRecurrentesMap([ventas[0], ventas[3], ventas[10]]), ["C01"])
+);
+
+const compras = comprasPorCliente(ventas);
+mostrarResultado(
+  "comprasPorCliente: C01 compró 3 veces, C02 y C03 2, C04 1",
+  compras.size === 8 &&
+    compras.get("C01") === 3 &&
+    compras.get("C02") === 2 &&
+    compras.get("C03") === 2 &&
+    compras.get("C04") === 1
 );
 
 const ventasDiezMil = generarVentasNo(10000);

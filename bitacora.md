@@ -492,3 +492,141 @@ También hay que notar que `reduce` no es O(n) en espacio por sí mismo: `totalV
 - La pérdida de legibilidad es pequeña y el ahorro de memoria es grande y crece con los datos, así que en este caso pesan más los recursos.
 
 La cadena de métodos sigue siendo una buena opción cuando los datos son pocos y acotados, o cuando los arreglos intermedios son el resultado que se necesita (como en `ventasDelDia`). Para totales sobre historiales que crecen, en un servidor con memoria limitada, el motor usa el recorrido único. Por la misma razón, `ventasPorCiudadM` (filter + map + reduce, O(n) en espacio) es candidata a reemplazarse por `totalCiudad` en la v0.2.
+
+## MiniReto 8: informe de rendimiento v0.2
+
+El marketplace pide un documento técnico sobre el rendimiento del motor. Se preparó [RENDIMIENTO.md](./RENDIMIENTO.md) con la clasificación de las 17 funciones del motor en tiempo y espacio, la proyección a 1.000.000 de ventas, los riesgos ordenados y el plan de optimización de `clientesRecurrentes`.
+
+### Nuevas mediciones
+
+`src/medir.js` (MR5), `src/tiempos.js` (MR6) y `src/espacio.js` (MR7) solo cubrían algunas funciones. Para tener evidencia de todas, se agregó `src/rendimiento.js`, que mide la mediana del tiempo de cada función con 10.000 y 100.000 ventas. Se ejecutó dos veces:
+
+- Las funciones lineales tardaron entre 0,02 y 2,5 ms con 10.000 ventas, y `clientesRecurrentes`, 1.146 ms y 1.150 ms. Con el mismo tamaño, es unas 460 veces más lenta que la función lineal más lenta (`totalPorCiudad`).
+- Los tiempos menores a 1 ms variaron hasta 2 o 3 veces entre las dos ejecuciones (por ejemplo, `unidadesVendidas`: 0,02 y 0,14 ms). Por eso el informe usa las mediciones con 100.000 para proyectar y advierte sobre el ruido.
+
+### Decisiones tomadas al escribir el informe
+
+1. **Proyección con rango.** En el MiniReto 7, pasar de 100.000 a 1.000.000 de ventas multiplicó los tiempos lineales por unos 16,5, no por 10. Por eso cada proyección lineal se da como `×10` (mínimo) y `×16,5` (prudente).
+2. **Base de `clientesRecurrentes`.** Se proyecta desde la medición real de 100.000 (3 h 40 min) y no desde la de 16.000 (2 h 21 min), porque esta última quedó un 56 % por debajo cuando se comprobó con 100.000.
+3. **`topProductosPorValor` no es solo O(n).** Al justificarla línea por línea apareció el `sort`: el tiempo real es O(n + p log p). Con 5 productos no se nota, pero con datos sucios (`p = n`) es O(n log n). Se agregó al informe y sube en la tabla de riesgos.
+4. **Criterio de riesgo.** Se ordenó primero por clase de tiempo, luego por clase de espacio, luego por peor caso con datos sucios y al final por la constante medida. Así `clientesRecurrentes` queda en primer lugar y, en segundo, `totalCiudadCadena` por su consumo de memoria O(n), aunque tarde poco.
+5. **Versión.** El encabezado de `src/reporte.js` y el título del README pasan a v0.2.
+
+### Revisión de un compañero
+
+> Pendiente: completar después de que un compañero lea `RENDIMIENTO.md`.
+
+- **Revisor:**
+- **Fecha:**
+- **Observación:**
+- **Respuesta:**
+- **Cambio realizado en el informe (si aplica):**
+
+### Conclusiones del Día 2
+
+1. **Contar antes de medir.** Contar operaciones (MR5) da números exactos y estables; medir tiempo (MR6) es ruidoso con entradas pequeñas. Las dos cosas juntas confirman la clase de complejidad: ×10 operaciones al multiplicar `n` por 10 en las lineales, ×4 en tiempo al duplicar `n` en la cuadrática.
+2. **Un ciclo dentro de otro cambia la escala del problema.** `clientesRecurrentes` funciona bien con 12 ventas y tarda horas con un millón. Las funciones lineales del motor, juntas, siguen en menos de un segundo.
+3. **Los costos ocultos cuentan.** `includes` dentro de un doble ciclo puede llevar la función de O(n²) a O(n³). Un método de arreglo que parece una sola instrucción puede ser un recorrido completo.
+4. **Las constantes no cambian la clase, pero sí la cuenta.** O(4n) = O(n), pero la cadena de cuatro métodos tardó unas 1,7 a 2,3 veces más y necesitó unos 110 MB extra.
+5. **La memoria también es rendimiento.** Con un servidor limitado, una función O(n) en espacio puede fallar aunque su tiempo sea bueno. La versión de una pasada terminó con 130 MB y la cadena no pudo con 200 MB.
+6. **Prioridad para el Día 3:** convertir `clientesRecurrentes` en O(n) guardando cuántas veces compró cada cliente en un diccionario, según el plan de `RENDIMIENTO.md`.
+## MiniReto 9: clientes recurrentes en tiempo lineal con Set y Map
+
+El marketplace exige que cualquier reporte responda en menos de un segundo con 100.000 ventas. `clientesRecurrentes` tardaba unos 990 ms con solo 10.000 ventas y se proyectó en unas 3 h 40 min con 100.000 (MR8). Se aplicó el método de resolución de retos en seis fases.
+
+### Fase 1. Entender
+
+- **Entrada:** un arreglo `ventas`; cada venta tiene un campo `cliente` (texto, por ejemplo `"C01"`). El arreglo puede estar vacío.
+- **Salida:** un arreglo con cada cliente que aparece en **dos o más** ventas, **una sola vez** cada uno.
+- **Restricciones:**
+  - Menos de 1 segundo con 100.000 ventas.
+  - No modificar `ventas` (lo comprueba `verificar.js`).
+  - El orden del resultado no es parte del contrato: se comparan los resultados ordenados.
+  - Se cuenta la venta, no la cantidad: una venta con `cantidad: 0` (C06 en los datos del Día 1) cuenta como una compra, igual que en la versión original.
+  - Los identificadores se comparan tal cual (`"C01"` ≠ `"c01"`), igual que en la original.
+
+### Fase 2. Ejemplos y casos borde
+
+| Entrada | Salida esperada | Por qué |
+|---|---|---|
+| Datos del Día 1 (12 ventas) | `["C01", "C02", "C03"]` | C01 compra 3 veces; C02 y C03, 2. |
+| `[]` | `[]` | Sin ventas no hay recurrentes. |
+| Una sola venta | `[]` | Un cliente necesita al menos 2 compras. |
+| Las 3 primeras ventas (C01, C02, C03) | `[]` | Ninguno se repite. |
+| Tres ventas de C01 | `["C01"]` | Aparece **una vez**, aunque compre 3 veces. |
+| 5.000 ventas generadas | Los mismos clientes que la original | Prueba de volumen con ~1.667 clientes posibles. |
+
+### Fase 3. Fuerza bruta y su complejidad
+
+La versión original compara cada venta con todas las siguientes y, si hay coincidencia, revisa con `includes` si el cliente ya está en `recurrentes`:
+
+- Pares comparados: n(n−1)/2 → **O(n²)** en tiempo.
+- `includes` recorre `recurrentes` (hasta r elementos) en cada coincidencia: en el peor caso construido sube a O(n²·r) (MR6, `costoOculto.js`).
+- Espacio: **O(r)**.
+
+**Trabajo repetido identificado:** para saber si un cliente "ya apareció", la fuerza bruta vuelve a recorrer las ventas (el ciclo interno) y vuelve a recorrer `recurrentes` (`includes`). Es la misma pregunta —¿ya vi a este cliente?— respondida con un recorrido cada vez.
+
+### Fase 4. Idea de optimización
+
+Recordar lo que ya se vio en una estructura con búsqueda en tiempo constante promedio, O(1):
+
+- **Set:** recorrer las ventas una sola vez. Si el cliente ya está en `vistos` (`has`), es recurrente y se agrega a `recurrentes` (`add`); si no, se agrega a `vistos`. Como `recurrentes` también es un Set, un cliente que compra 3 veces no se duplica, y eso reemplaza al `includes`.
+- **Map:** recorrer una vez contando las compras por cliente (`set`/`get`/`has`); luego recorrer el Map (una entrada por cliente) y quedarse con los que tienen 2 o más. Cuesta un segundo recorrido de `c` clientes, pero guarda información útil para otros reportes (cuántas compras hizo cada uno).
+
+Ambas hacen n búsquedas O(1) → **O(n)** en tiempo.
+
+### Fase 5. Implementar
+
+En `src/analitica.js`:
+
+- `clientesRecurrentesSet(ventas)`: Sets `vistos` y `recurrentes`; devuelve `[...recurrentes]`.
+- `comprasPorCliente(ventas)`: devuelve un `Map` cliente → número de compras.
+- `clientesRecurrentesMap(ventas)`: recorre `comprasPorCliente(ventas)` y devuelve los clientes con `compras >= 2`.
+
+La versión original se conserva para comparar.
+
+### Fase 6. Probar
+
+`node src/verificar.js` agrega cuatro comprobaciones (todas **OK**):
+
+1. Las tres versiones devuelven los mismos clientes, ordenados, con los datos del Día 1 (`["C01", "C02", "C03"]`).
+2. Las tres devuelven los mismos clientes, ordenados, con 5.000 ventas generadas.
+3. Los casos borde de la fase 2 (vacío, un registro, sin repetidos, el mismo cliente 3 veces) coinciden y no duplican clientes.
+4. `comprasPorCliente` con los datos del Día 1: 8 clientes; C01 = 3, C02 = 2, C03 = 2, C04 = 1.
+
+`node src/recurrentes.js` repite la verificación (Día 1: 3 recurrentes; 5.000 generadas: 1.328 recurrentes en esa corrida, iguales en las tres) y mide con `console.time`.
+
+### Mediciones
+
+Dos corridas en la misma máquina, con calentamiento previo. La original no se ejecuta con 100.000: su proyección es de horas.
+
+| n | original (ms) | Set (ms) | Map (ms) |
+|---:|---:|---:|---:|
+| 1.000 | 6,0 – 6,5 | 0,15 – 0,18 | 0,18 – 0,29 |
+| 10.000 | 918 – 989 | 3,3 | 1,1 – 2,2 |
+| 100.000 | no se ejecuta (~3 h 40 min proyectadas) | 29,7 – 33,7 | 20,5 – 32,4 |
+
+**Lectura:**
+
+- **Original, cuadrática:** de 1.000 a 10.000 (×10 en n), el tiempo creció unas **150 veces** (6 → ~950 ms), del orden de ×100 que predice O(n²).
+- **Set y Map, lineales:** de 10.000 a 100.000 (×10 en n), el tiempo creció unas **10 veces** (≈3 → ≈30 ms). De 1.000 a 10.000 el factor es más irregular (×7 a ×20) porque los tiempos menores a 1 ms son ruidosos, como ya se vio en MR8.
+- **Requisito cumplido:** con 100.000 ventas, Set y Map tardan entre 20 y 34 ms, unas 30 veces por debajo del límite de 1 segundo. Con 10.000 ventas, la versión con Set es unas 280 veces más rápida que la original.
+- Entre Set y Map no hay un ganador estable: el orden cambia entre corridas. Las dos son O(n) y su diferencia está dentro del ruido.
+
+### Intercambio entre tiempo y memoria
+
+La optimización **compra tiempo con memoria**:
+
+| Versión | Tiempo | Espacio adicional | Qué guarda |
+|---|---|---|---|
+| Original | O(n²) | O(r) | Solo el arreglo de recurrentes. |
+| Set | O(n) | **O(c)**, peor caso **O(n)** | `vistos` con un elemento por cliente distinto (`c`) y `recurrentes` con `r ≤ c`, más el arreglo de salida. |
+| Map | O(n) | **O(c)**, peor caso **O(n)** | Una entrada (cliente → número) por cliente distinto, más el arreglo de salida. |
+
+- `c` es el número de clientes distintos. Si todos los clientes son distintos (ninguno repite), `c = n`: el Set `vistos` o el Map llegan a tener **n entradas**, aunque el resultado sea `[]`. Por eso el peor caso es **O(n) en memoria**, frente al O(r) de la original, que en ese mismo caso no guarda nada.
+- Con el generador (n/3 clientes posibles), `c` ronda n/3: con 100.000 ventas son unas 33.000 entradas. Cada entrada de un Set o Map ocupa más que un elemento de arreglo (la tabla hash reserva espacio extra para mantener las búsquedas en O(1)), así que la constante también es mayor.
+- El Map guarda un número por cliente además de la clave, así que usa algo más de memoria que el Set `vistos`; a cambio, `comprasPorCliente` sirve para otros reportes (frecuencia de compra, mejores clientes) sin volver a recorrer las ventas.
+
+**Por qué vale la pena:** la memoria extra crece de forma lineal y, con 100.000 ventas, son decenas de miles de entradas pequeñas (unos pocos MB). El tiempo pasa de horas a milisegundos. A diferencia de `totalCiudadCadena` (MR7), donde la memoria O(n) eran arreglos intermedios desechables que no compraban nada, aquí la memoria es justo lo que elimina el trabajo repetido.
+
+**Riesgo a vigilar:** con un servidor de memoria limitada y un historial de millones de clientes distintos, el Set o el Map crecen con ellos. Si eso llegara a ser un problema, se podría procesar por lotes o mantener el conteo de forma incremental en lugar de recalcularlo en cada reporte.
